@@ -199,7 +199,7 @@ const ZERO_P=.1, KEY='kabu-solo-v4', CKEY='kabu-class-v4', TROOMS='kabu-teacher-
 const tRooms=()=>{let l=ls.get(TROOMS)||[];const old=ls.get(CKEY);if(old&&old.role==='t'){if(!l.some(r=>r.code===old.code))l.unshift({code:old.code,key:old.key,label:'',ts:Date.now()});ls.del(CKEY);ls.set(TROOMS,l)}return l};
 const tRoomSave=r=>{const l=tRooms().filter(x=>x.code!==r.code);l.unshift({...r,ts:Date.now()});ls.set(TROOMS,l.slice(0,MAX_TROOMS))};
 const tRoomDel=code=>ls.set(TROOMS,tRooms().filter(x=>x.code!==code));
-const COLS=['#e0303a','#1f66d1','#f08a00','#27a85a','#8a3ffc','#00a3a3','#c2185b','#6d6d6d','#8d6e00','#0b7a8a'];
+const COLS=['#e0303a','#1f66d1','#f08a00','#27a85a','#8a3ffc','#00a3a3','#c2185b','#6d6d6d','#8d6e00','#0b7a8a','#ff6f91','#4a6cf7','#b8860b','#2e8b57','#a05195','#d45087','#3f7f8c','#9c6b30','#5b5bd6','#c0392b'];
 let S=null, MODE='home', JUST=[];
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -236,7 +236,7 @@ function normRoom(val){if(!val||!val.meta)return null;const m=JSON.parse(JSON.st
   m.mi=m.mi||0;m.round=m.round||1;
   const gs=arrOf(val.groups,m.cfg.names.length);
   m.groups=m.cfg.names.map((_,i)=>{const g=gs[i]||{};const orders=objOf(g.orders);Object.keys(orders).forEach(k=>{orders[k]=arrOf(orders[k],4).map(x=>Number(x)||0)});
-    const calc=objOf(g.calc);Object.keys(calc).forEach(k=>{const c=calc[k]||{};calc[k]={ok:arrOf(c.ok,5).map(Boolean),tries:c.tries||0,shown:!!c.shown}});
+    const calc=objOf(g.calc);Object.keys(calc).forEach(k=>{const c=calc[k]||{};calc[k]={ok:arrOf(c.ok,5).map(Boolean),tries:c.tries||0,shown:!!c.shown,v:arrOf(c.v,5).map(x=>x==null?'':String(x))}});
     return{joined:!!g.joined,members:g.members||0,orders,calc,final:objOf(g.final)}});
   delete m.owner;return m}
 const clean=o=>JSON.parse(JSON.stringify(o));
@@ -244,7 +244,7 @@ const roomRef=(db,code)=>db.ref('rooms/'+code);
 async function getRoom(code){const{db}=await fbInit();const v=(await roomRef(db,String(code)).get()).val();const r=normRoom(v);if(!r)throw new Error('教室が見つかりません');return r}
 async function getMeta(code){const{db,uid}=await fbInit();const v=(await roomRef(db,code).child('meta').get()).val();if(!v)throw new Error('教室が見つかりません');return{db,uid,meta:v}}
 const API={
-  async createRoom(cfg){const{db,uid}=await fbInit();const names=(cfg.names||[]).slice(0,10).map(x=>String(x).slice(0,20));
+  async createRoom(cfg){const{db,uid}=await fbInit();const names=(cfg.names||[]).slice(0,20).map(x=>String(x).slice(0,20));
     for(let t=0;t<20;t++){const code=String(Math.floor(1000+Math.random()*9000));const now=Date.now();
       const meta={owner:uid,code,created:now,updated:now,rev:1,round:1,cfg:{names,label:String(cfg.label||'').slice(0,20)},mi:0,phase:'lobby'};
       const r=await roomRef(db,code).child('meta').transaction(cur=>cur===null?meta:undefined);
@@ -269,7 +269,7 @@ const API={
       const sh=(data.sh||[]).slice(0,4).map(x=>Math.max(-100,Math.min(100,Math.round(Number(x)||0))));while(sh.length<4)sh.push(0);
       if(sh.reduce((t,x)=>t+Math.abs(x),0)>100)throw new Error('絶対値の合計が100をこえています');
       await g.update({['orders/'+mi]:sh,['final/'+mi]:!!data.final,joined:true})}
-    else if(data.type==='calc'){await g.update({['calc/'+mi]:{ok:(data.ok||[]).slice(0,5).map(Boolean),tries:Number(data.tries)||0,shown:!!data.shown}})}
+    else if(data.type==='calc'){await g.update({['calc/'+mi]:{ok:arrOf(data.ok,5).slice(0,5).map(Boolean),tries:Number(data.tries)||0,shown:!!data.shown,v:arrOf(data.v,5).slice(0,5).map(x=>String(x==null?'':x).slice(0,12))}})}
     return getRoom(code)},
   getState:code=>getRoom(code),
   async deleteRoom(code){const{db,uid,meta}=await getMeta(String(code));if(meta.owner===uid)await roomRef(db,String(code)).remove()}
@@ -317,7 +317,7 @@ function optionsHTML(){return `<h3 style="margin-top:14px">イベントセット
      <label><input type="checkbox" id="oMan"> イベントは先生が選ぶ（さいころ・くじ用）</label>
     </div>`}
 function readOptions(){return makeCfg(document.querySelector('input[name=set]:checked').value,$('#per').value,$('#oCalc').checked,$('#oHint').checked,$('#oMan').checked)}
-function namesUI(def){return `<div class="opts"><label>グループ数 <select id="ng" aria-label="グループ数">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option ${n===def?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="names" id="names"></div>`}
+function namesUI(def){return `<div class="opts"><label>グループ数 <select id="ng" aria-label="グループ数">${Array.from({length:20},(_,i)=>i+1).map(n=>`<option ${n===def?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="names" id="names"></div>`}
 function bindNames(single){const ng=$('#ng'),names=$('#names');
   const r=()=>{const old=[...names.querySelectorAll('input')].map(i=>i.value);names.innerHTML=Array.from({length:+ng.value},(_,i)=>`<input aria-label="グループ${i+1}の名前" maxlength="20" value="${esc(old[i]||(+ng.value===1&&single?'わたし':(i+1)+'班'))}">`).join('')};
   ng.onchange=r;r();return()=>[...names.querySelectorAll('input')].map((i,k)=>i.value.trim()||(k+1)+'班')}
@@ -419,7 +419,7 @@ function home(){
    <div class="rank">${tr.map((r,i)=>`<div class="rk" style="grid-template-columns:minmax(0,1fr) auto"><div><b style="font-size:18px">${esc(r.label||'（クラス名なし）')}</b> <span class="muted">教室 ${esc(r.code)}・${new Date(r.ts).getMonth()+1}/${new Date(r.ts).getDate()} 使用</span></div><div style="display:flex;gap:6px"><button class="sm" data-del="${i}">消す</button><button class="sm" data-res="${i}" style="background:var(--ink);color:var(--bg)">続きから再開</button></div></div>`).join('')}</div></section>`:''}
   ${HAS_GAS&&g&&g.role==='g'?`<div class="card" style="border-color:var(--ink);margin-bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>${esc(g.name||'')}として教室 ${esc(g.code)} に参加していました</b></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="cdel">終わりにする</button><button class="go" id="cres">続きから参加</button></div></div>`:''}
   <div class="modes">
-   <button class="mode k1" id="mSolo"><span class="big">ひとりで・1台で</span><span>この端末だけで遊ぶ。ひとりでも、プロジェクターで班対抗（最大10班）でもOK。</span></button>
+   <button class="mode k1" id="mSolo"><span class="big">ひとりで・1台で</span><span>この端末だけで遊ぶ。ひとりでも、プロジェクターで班対抗（最大20班）でもOK。</span></button>
    <button class="mode k2" id="mT" ${HAS_GAS?'':'disabled'}><span class="big">先生：教室をつくる</span><span>教室コードを発行。全班の注文・計算・損益がリアルタイムで見える。</span></button>
    <button class="mode k3" id="mG" ${HAS_GAS?'':'disabled'}><span class="big">班で参加する</span><span>先生の画面に出ている4けたの教室コードを入れて参加。</span></button>
   </div>
@@ -591,11 +591,18 @@ function gJoin(){
 let GI=0, GLOCAL=null;
 async function gStart(code,gi){MODE='group';GI=gi;app.innerHTML='<p>教室に接続中…</p>';
   try{R=await call('getState',code);SIG='';GLOCAL=null;gRender();startPoll(gRender)}catch(e){showErr(e.message);ls.del(CKEY);home()}}
-function gRender(){
+// 同じ班のほかの端末の入力を反映する（自分が入力中の1.5秒間は反映しない）
+function gSync(){if(!GLOCAL||Date.now()-(GLOCAL.edit||0)<1500)return;const gd=R.groups[GI]||{};let changed=false;
+  if(R.phase==='order'){const rs=(gd.orders||{})[R.mi],rf=!!((gd.final||{})[R.mi]);
+    if(rs&&(JSON.stringify(rs)!==JSON.stringify(GLOCAL.sh)||rf!==GLOCAL.fin)){GLOCAL.sh.splice(0,4,...rs);GLOCAL.fin=rf;GLOCAL.last=JSON.stringify([GLOCAL.sh,GLOCAL.fin]);changed=true}}
+  else if(R.phase==='calc'){const c=(gd.calc||{})[R.mi];
+    if(c&&JSON.stringify([c.v,c.ok,c.shown])!==JSON.stringify([GLOCAL.ans.v,GLOCAL.ans.ok,!!GLOCAL.ans.shown])){GLOCAL.ans.v=c.v.slice();GLOCAL.ans.ok=c.ok.slice();GLOCAL.ans.tries=c.tries;GLOCAL.ans.shown=c.shown;GLOCAL.sent=JSON.stringify([c.v,c.ok,c.shown]);changed=true}}
+  if(changed){SIG='';gRender(true);const n=$('#syncnote');if(n){n.textContent='↻ 同じ班のほかの端末の入力を反映しました';clearTimeout(gSync.t);gSync.t=setTimeout(()=>{n.textContent=''},2500)}}}
+function gRender(soft){
   if(MODE!=='group'||!R)return;
-  const sig=JSON.stringify([R.round,R.phase,R.mi,R.ev,R.hist.length]);if(sig===SIG)return;
+  const sig=JSON.stringify([R.round,R.phase,R.mi,R.ev,R.hist.length]);if(sig===SIG){gSync();return}
   const key=R.round+'-'+R.mi;const prevEv=GLOCAL&&GLOCAL.key===key?GLOCAL.ev:null;SIG=sig;
-  if(!GLOCAL||GLOCAL.key!==key){GLOCAL={key,mi:R.mi,sh:effOrder(GI,R.mi).slice(),fin:!!((R.groups[GI].final||{})[R.mi]),last:'',ans:{v:['','','','',''],ok:[]}}}
+  if(!GLOCAL||GLOCAL.key!==key){const rc=(R.groups[GI].calc||{})[R.mi];GLOCAL={key,mi:R.mi,sh:effOrder(GI,R.mi).slice(),fin:!!((R.groups[GI].final||{})[R.mi]),last:'',ans:rc?{v:rc.v.slice(),ok:rc.ok.slice(),tries:rc.tries,shown:rc.shown}:{v:['','','','',''],ok:[]}}}
   GLOCAL.ev=R.ev.slice();
   const groups=groupsFromR(),me=groups[GI],name=R.cfg.names[GI],ph=R.phase,m=R.cfg.monthsIdx?R.cfg.monthsIdx[R.mi]:0;
   ticker(groups);$('#sub').textContent='教室 '+R.code+'｜'+name;
@@ -604,7 +611,7 @@ function gRender(){
   if(ph==='end'){$('#hdr').textContent='ゲーム終了';app.innerHTML=endHTML(groups,R.cfg,GI)+`<p class="muted" style="margin-top:12px">先生が「続きをやる」や「もう一度やる」を選ぶと、この画面から次に進みます。</p><div class="bar-foot static"><button class="go" id="home">ホームへ</button></div>`;bindChart(groups,R.cfg);$('#home').onclick=()=>{ls.del(CKEY);home()};return}
   if(ph==='order'){
     app.innerHTML=header(R.cfg,R.mi,'order')+`<h2>どの会社の株を何株にする？</h2><p class="muted" style="margin:6px 0 16px">班で相談して決めよう。入力した株数は自動で先生に届きます。決まったら「決定」を押そう（締め切りまでは変更できます）。</p>
-    ${orderCardHTML(GI,name,GLOCAL.sh,m,R.cfg,cumOf(me))}<div class="bar-foot"><span class="muted" id="sent"></span><button class="go" id="send">この注文で決定！</button></div>`;
+    ${orderCardHTML(GI,name,GLOCAL.sh,m,R.cfg,cumOf(me))}<p class="muted" id="syncnote" aria-live="polite" style="min-height:1.5em;margin:8px 0 0"></p><div class="bar-foot"><span class="muted" id="sent"></span><button class="go" id="send">この注文で決定！</button></div>`;
     const stTxt=()=>{const e=$('#sent');if(e)e.textContent=GLOCAL.fin?'✓ 決定しました（変えると「考え中」にもどります）':'考え中（入力した株数は先生に届いています）'};
     const push=async fin=>{const body=JSON.stringify([GLOCAL.sh,fin]);if(body===GLOCAL.last)return;GLOCAL.last=body;
       try{R=await call('groupSubmit',R.code,GI,{type:'order',mi:R.mi,sh:GLOCAL.sh.slice(),final:fin});GLOCAL.fin=fin;stTxt()}catch(e){GLOCAL.last='';if(fin)showErr(e.message)}};
@@ -612,6 +619,7 @@ function gRender(){
     bindOrder(app.querySelector('section[data-g]'),GLOCAL.sh,v=>{$('#send')&&($('#send').disabled=!v);if(!v)return;
       const changed=JSON.stringify([GLOCAL.sh,GLOCAL.fin])!==GLOCAL.last;if(!changed)return;GLOCAL.fin=GLOCAL.last?false:GLOCAL.fin;stTxt();clearTimeout(tm);tm=setTimeout(()=>push(GLOCAL.fin),600)});
     stTxt();
+    const sec=app.querySelector('section[data-g]');['input','click'].forEach(t=>sec.addEventListener(t,()=>{GLOCAL.edit=Date.now()}));
     $('#send').onclick=async()=>{clearTimeout(tm);const b=$('#send');b.disabled=true;await push(true);b.disabled=false};
   }else if(ph==='event'){
     const o=effOrder(GI,R.mi);
@@ -619,15 +627,20 @@ function gRender(){
     animFlip(app,R.ev.map((e,i)=>e&&!(prevEv&&prevEv[i])?i:-1).filter(i=>i>=0));
   }else if(ph==='calc'){
     const sh=effOrder(GI,R.mi),ch=chgs(R.ev);
-    app.innerHTML=header(R.cfg,R.mi,'calc')+`<h2>損益を計算しよう</h2><p class="muted" style="margin:6px 0 16px">損益 ＝ 株数 × 株価の変化。${R.cfg.calc?'答えを入れて「答え合わせ」。結果は先生の画面に届きます。':''}</p>${calcCardHTML(GI,name,sh,ch,R.cfg.calc,GLOCAL.ans)}
+    app.innerHTML=header(R.cfg,R.mi,'calc')+`<h2>損益を計算しよう</h2><p class="muted" style="margin:6px 0 16px">損益 ＝ 株数 × 株価の変化。${R.cfg.calc?'答えを入れて「答え合わせ」。結果は先生の画面に届きます。':''}</p>${calcCardHTML(GI,name,sh,ch,R.cfg.calc,GLOCAL.ans)}<p class="muted" id="syncnote" aria-live="polite" style="min-height:1.5em;margin:8px 0 0"></p>
     ${R.cfg.calc?'':wait('先生が結果を発表するのを待っています。')}`;
-    bindCalc(app.querySelector('section[data-g]'),sh,ch,GLOCAL.ans,async a=>{try{await call('groupSubmit',R.code,GI,{type:'calc',mi:R.mi,ok:a.ok,tries:a.tries,shown:!!a.shown})}catch(e){showErr(e.message)}});
+    const csend=async()=>{const a=GLOCAL.ans,body=JSON.stringify([a.v,a.ok,!!a.shown]);if(body===GLOCAL.sent)return;GLOCAL.sent=body;
+      try{await call('groupSubmit',R.code,GI,{type:'calc',mi:R.mi,ok:a.ok,tries:a.tries||0,shown:!!a.shown,v:a.v})}catch(e){GLOCAL.sent='';showErr(e.message)}};
+    const csec=app.querySelector('section[data-g]');let ctm=null;
+    bindCalc(csec,sh,ch,GLOCAL.ans,()=>{GLOCAL.edit=Date.now();clearTimeout(ctm);csend()});
+    csec.addEventListener('input',()=>{GLOCAL.edit=Date.now();clearTimeout(ctm);ctm=setTimeout(csend,700)});
+    csec.addEventListener('click',()=>{GLOCAL.edit=Date.now()});
   }else if(ph==='rank'){
     const h=me.hist[me.hist.length-1];
     app.innerHTML=header(R.cfg,R.mi,'rank')+`<h2>${MONTHS[m]}月の結果</h2><div class="card" style="margin:12px 0 16px"><span class="muted">${esc(name)}の今月の損益</span><div class="big ${cl(h.tot)}" style="font-size:44px">${sg(h.tot)}</div><span class="muted">累計 <b class="${cl(cumOf(me))}">${sg(cumOf(me))}</b></span></div>${rankHTML(groups,'今月',GI)}
     <div style="margin-top:16px">${wait('先生が次の月に進めるのを待っています。')}</div>`;
   }
-  window.scrollTo({top:0});
+  if(!soft)window.scrollTo({top:0});
 }
 
 home();
